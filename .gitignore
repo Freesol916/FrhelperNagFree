@@ -1,0 +1,24 @@
+# 构建工具链（约 1 GB，按需重新下载）
+tools/
+
+# 构建产物
+build/
+*.apk
+*.apk.idsig
+
+# 反编译与资源导出中间产物（体积大，可重新生成）
+src/
+res/
+apk/
+dump/
+shots/
+res_dump.txt
+resmap2.json
+manifest.txt
+scan_out.txt
+
+# 系统 / 编辑器
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
