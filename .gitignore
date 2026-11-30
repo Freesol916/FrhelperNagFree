@@ -6,9 +6,9 @@ build/
 *.apk
 *.apk.idsig
 
-# 反编译与资源导出中间产物（体积大，可重新生成）
-src/
-res/
+# 反编译与资源导出中间产物（体积大，可重新生成）；只忽略仓库根目录的
+/src/
+/res/
 apk/
 dump/
 shots/
@@ -22,3 +22,6 @@ scan_out.txt
 Thumbs.db
 .idea/
 *.iml
+
+# 反编译工作目录（本机分析用，不入库）
+work/

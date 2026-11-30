@@ -1,85 +1,70 @@
 #!/usr/bin/env bash
-# 构建 LSPosed 模块 APK
+# 构建 LSPosed 模块 APK（LibXposed API 102），无需 Gradle。
 #
-# 依赖：JDK 21（javac / keytool）+ Android build-tools 34（aapt2 / zipalign / d8 / apksigner）
-# 默认按仓库内 tools/ 目录查找；也可用环境变量覆盖：
-#   JAVA_HOME  BUILD_TOOLS  ANDROID_JAR  PYTHON
+# 依赖：JDK 17+、Android build-tools 34（aapt2 / zipalign / d8 / apksigner）、
+#       libxposed api-102 的 classes.jar（从 api-102.0.0.aar 里解出来）。
 #
-# 版本号通过环境变量传入，与官方仓库要求的 tag 格式（VersionCode-VersionName）对应：
-#   VERSION_CODE=1 VERSION_NAME=1.0 bash build.sh   ->  NagFree-1.0.apk
-set -e
+# 可用环境变量覆盖：
+#   JAVA_HOME  BUILD_TOOLS  ANDROID_JAR  LIBXPOSED_JAR  AAPT2  KS
+#
+# 版本号：
+#   VERSION_CODE=2 VERSION_NAME=1.1 bash build.sh   ->  NagFree-1.1.apk
+set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
-VERSION_CODE="${VERSION_CODE:-1}"
-VERSION_NAME="${VERSION_NAME:-1.0}"
+VERSION_CODE="${VERSION_CODE:-2}"
+VERSION_NAME="${VERSION_NAME:-1.1}"
 
-JAVA_HOME="${JAVA_HOME:-tools/jdk-21.0.12.1+1}"
-BUILD_TOOLS="${BUILD_TOOLS:-tools/sdk/build-tools/34.0.0}"
-ANDROID_JAR="${ANDROID_JAR:-tools/sdk/platforms/android-34/android.jar}"
-PYTHON="${PYTHON:-python3}"
+SDK="${SDK:-/root/workspace/1dm/build/sdk}"
+BUILD_TOOLS="${BUILD_TOOLS:-$SDK/android-14}"
+ANDROID_JAR="${ANDROID_JAR:-$SDK/android-34/android.jar}"
+LIBXPOSED_JAR="${LIBXPOSED_JAR:-/root/workspace/1dm/build/libs/x/classes.jar}"
+AAPT2="${AAPT2:-/usr/bin/aapt2}"
+KS="${KS:-$ROOT/release.keystore}"
+KS_PASS="${KS_PASS:-nagfree}"
+KS_ALIAS="${KS_ALIAS:-nagfree}"
 
-JAVA="$JAVA_HOME/bin/java"
-JAVAC="$JAVA_HOME/bin/javac"
-BT="$BUILD_TOOLS"
-
-# javac / aapt2 是 Windows 程序，不认 MSYS 风格路径（/c/...），统一转成 Windows 形式
-to_win() {
-  if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi
-}
-AJ="$(to_win "$ANDROID_JAR")"
-
-OUT="build"
+OUT="$ROOT/build"
 rm -rf "$OUT"
-mkdir -p "$OUT/stubs" "$OUT/classes" "$OUT/dex"
+mkdir -p "$OUT/classes" "$OUT/dex"
 
-echo "[1/7] 编译 Xposed API 桩代码"
-find module/stubs -name "*.java" -print0 | xargs -0 "$JAVAC" -encoding UTF-8 -source 8 -target 8 \
-  -Xlint:-options -nowarn -classpath "$AJ" -d "$OUT/stubs"
+echo "== 1. javac (api 102, minSdk 24)"
+find module/src -name '*.java' > "$OUT/sources.txt"
+javac -encoding UTF-8 --release 11 -Xlint:-options -nowarn \
+  -cp "$ANDROID_JAR:$LIBXPOSED_JAR" \
+  -d "$OUT/classes" \
+  @"$OUT/sources.txt"
 
-echo "[2/7] 编译模块源码"
-find module/src -name "*.java" -print0 | xargs -0 "$JAVAC" -encoding UTF-8 -source 8 -target 8 \
-  -Xlint:-options -nowarn -classpath "$AJ;$OUT/stubs" -d "$OUT/classes"
-
-echo "[3/7] dex 转换"
-find "$OUT/classes" -name "*.class" -print0 | xargs -0 "$JAVA" -cp "$BT/lib/d8.jar" \
-  com.android.tools.r8.D8 --release --min-api 23 --lib "$AJ" --lib "$OUT/stubs" --output "$OUT/dex"
-
-echo "[4/7] 链接资源与清单 (versionCode=$VERSION_CODE, versionName=$VERSION_NAME)"
-"$BT/aapt2.exe" link -o "$OUT/base.apk" \
+echo "== 2. aapt2 link (不打包模块代码之外的资源)"
+"$AAPT2" link -o "$OUT/base.apk" \
   --manifest module/AndroidManifest.xml \
-  -I "$AJ" \
-  -A module/assets \
-  --min-sdk-version 23 --target-sdk-version 34 \
+  -I "$ANDROID_JAR" \
+  --min-sdk-version 24 --target-sdk-version 34 \
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME"
 
-echo "[5/7] 合入 classes.dex"
-"$PYTHON" - "$OUT" <<'PY'
-import sys, zipfile, os
-out = sys.argv[1]
-base = os.path.join(out, "base.apk")
-merged = os.path.join(out, "merged.apk")
-dex = os.path.join(out, "dex", "classes.dex")
-assert os.path.exists(dex), "classes.dex 未生成"
-with zipfile.ZipFile(base, "r") as zin, zipfile.ZipFile(merged, "w", zipfile.ZIP_DEFLATED) as zout:
-    for item in zin.infolist():
-        zout.writestr(item, zin.read(item.filename))
-    zout.write(dex, "classes.dex")
-print("merged:", os.path.getsize(merged), "bytes")
-PY
+echo "== 3. d8"
+java -cp "$BUILD_TOOLS/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 24 \
+  --lib "$ANDROID_JAR" --lib "$LIBXPOSED_JAR" \
+  --output "$OUT/dex" \
+  $(find "$OUT/classes" -name '*.class')
 
-echo "[6/7] 对齐"
-"$BT/zipalign.exe" -p -f 4 "$OUT/merged.apk" "$OUT/aligned.apk"
+echo "== 4. 合入 classes.dex 与 META-INF/xposed"
+cp "$OUT/base.apk" "$OUT/merged.apk"
+(cd "$OUT/dex" && zip -q -X "$OUT/merged.apk" classes.dex)
+(cd "$ROOT/module" && zip -q -X -r "$OUT/merged.apk" META-INF/xposed)
 
-echo "[7/7] 签名"
-APK="NagFree-$VERSION_NAME.apk"
-"$JAVA" -cp "$BT/lib/apksigner.jar" com.android.apksigner.ApkSignerTool sign \
-  --ks release.keystore --ks-pass pass:nagfree --key-pass pass:nagfree \
+echo "== 5. 对齐 + 签名"
+command -v zipalign >/dev/null && ZA=zipalign || ZA="$BUILD_TOOLS/zipalign"
+"$ZA" -f -p 4 "$OUT/merged.apk" "$OUT/aligned.apk"
+APK="$ROOT/NagFree-$VERSION_NAME.apk"
+rm -f "$APK"
+if command -v apksigner >/dev/null; then AS=apksigner
+else AS="java -cp $BUILD_TOOLS/lib/apksigner.jar com.android.apksigner.ApkSignerTool"; fi
+$AS sign --ks "$KS" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
   --out "$APK" "$OUT/aligned.apk"
-
-"$JAVA" -cp "$BT/lib/apksigner.jar" com.android.apksigner.ApkSignerTool verify --print-certs \
-  "$APK" | head -3
+$AS verify --print-certs "$APK" | head -3
 
 ls -lh "$APK"
-echo "构建完成: $ROOT/$APK  (tag 应为 $VERSION_CODE-$VERSION_NAME)"
+echo "构建完成: $APK  (tag 应为 $VERSION_CODE-$VERSION_NAME)"
