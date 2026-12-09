@@ -1,0 +1,45 @@
+name: release
+
+# 打 tag 即发布：把 dist/ 下最新的 APK 附加到同名 Release。
+# 本机 token 失效时也能发版，走 Actions 内置 GITHUB_TOKEN。
+
+on:
+  push:
+    tags:
+      - '*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 要发布的 tag（已存在于仓库即可）
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 选择 APK
+        id: apk
+        run: |
+          set -euo pipefail
+          F="$(ls -1 dist/*.apk | sort -V | tail -1)"
+          test -f "$F"
+          echo "file=$F" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$F")" >> "$GITHUB_OUTPUT"
+          ls -l "$F"
+
+      - name: 发布 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: 法语助手去弹窗 ${{ github.event.inputs.tag || github.ref_name }}
+          body_path: dist/RELEASE-NOTES.md
+          files: ${{ steps.apk.outputs.file }}
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

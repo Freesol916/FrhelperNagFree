@@ -5,6 +5,8 @@ tools/
 build/
 *.apk
 *.apk.idsig
+# 发布用 APK 入库（Actions 打 tag 时从这里取）
+!dist/*.apk
 
 # 反编译与资源导出中间产物（体积大，可重新生成）；只忽略仓库根目录的
 /src/
