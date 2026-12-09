@@ -1,8 +1,6 @@
 package io.github.freesol916.frhelper.nagfree;
 
-import android.app.Activity;
 import android.app.Dialog;
-import android.content.Intent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -24,7 +22,7 @@ public class NagFreeModule extends XposedModule {
 
     public static final String TAG = "NagFree";
     public static final String TARGET = "com.eusoft.frhelper";
-    public static final String VERSION = "1.1";
+    public static final String VERSION = "1.2";
 
     /** 弹窗文案在 show() 之后才填充时的兜底延迟。 */
     private static final long RECHECK_DELAY_MS = 80L;
@@ -45,6 +43,7 @@ public class NagFreeModule extends XposedModule {
             Config.bind(cl);
             Config.reload(true);
             installDialogHooks(cl);
+            ActivityGuard.install(this, cl);
             ExtensionHooks.install(this, cl);
         } catch (Throwable t) {
             log(6, TAG, "install failed", t);
@@ -66,24 +65,6 @@ public class NagFreeModule extends XposedModule {
         hookShowIfPresent(cl, "com.google.android.material.bottomsheet.BottomSheetDialog");
         // 3) DialogFragment 兜底：onStart 一定被调用
         hookDialogFragmentOnStart(cl);
-        // 4) 推广类 Activity 跳转只记录
-        try {
-            Method m = Activity.class.getMethod("startActivity", Intent.class);
-            hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
-                try {
-                    Intent it = (Intent) chain.getArgs().get(0);
-                    String cls = it != null && it.getComponent() != null
-                            ? it.getComponent().getClassName() : String.valueOf(it);
-                    if (NagFilter.isPromoActivity(cls)) {
-                        log(4, TAG, "promo-activity -> " + cls);
-                    }
-                } catch (Throwable ignored) {
-                }
-                return chain.proceed();
-            });
-        } catch (Throwable t) {
-            log(4, TAG, "hook startActivity skipped: " + t);
-        }
         log(3, TAG, "dialog hooks installed");
     }
 

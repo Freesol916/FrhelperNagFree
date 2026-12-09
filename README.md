@@ -8,6 +8,7 @@
 
 包名：`io.github.freesol916.frhelper.nagfree`
 适配版本：**法语助手 26.11.0（versionCode 34759）**，Android 16/17 实测。
+当前模块版本：**1.2**（新增 Activity 级推广页拦截，见 2.2）。
 
 ---
 
@@ -58,7 +59,40 @@
 | `o00ooOo0.ᵔٴ#case()` → 空 List | 活动广告列表，横条广告不再渲染 |
 | `o0O0O0oO.ᵔ#abstract(Activity)` | VIP 购买/续费 BottomSheet 的**唯一 Java 创建点**，直接不创建 |
 
-### 2.2 本地权益解锁
+### 2.2 Activity 级推广页拦截（v1.2 新增）
+
+v1.1 只挂了 `Dialog#show` 这一条总闸，对 26.11.0 里**「开通会员」整页推广**无效——
+那个页面根本不是 Dialog，而是独立 Activity：
+
+| 事实 | 证据 |
+|---|---|
+| 类名 `com.eusoft.dict.activity.pref.RegActivity` | `adb shell dumpsys activity` 在弹窗瞬间的 topResumedActivity |
+| 生命周期全 native | `RegActivity.onCreate/onResume` 声明为 `native`（基类 `com.eusoft.dict.activity.ʻ` 同）|
+| 启动汇聚点 | Activity / Fragment / Context 三条起跳路径最终都走 `Instrumentation#execStartActivity` |
+
+v1.2 增加 `ActivityGuard`，三点布防：
+
+| Hook | 作用 |
+|---|---|
+| `Instrumentation#execStartActivity`（全部 3 个重载）→ `return null` | 命中推广页就直接吞掉启动，窗口不会创建，**无闪烁**；调用方对返回值做 null 检查，不会 NPE |
+| `View#performClick` | 记录「用户真的点了」的时间戳（1.5s 窗口）|
+| `Instrumentation#callActivityOnResume` | 兜底：从 PendingIntent / 外部拉起的推广页 resume 后立刻 `finish()` |
+
+**为什么还留「用户点击放行」**：自己到个人中心点「开通会员」仍然打得开（日志 `ALLOW(user)`），
+只有程序自己弹的（日志 `BLOCK(start) <类名> | caller=...`）才拦。想彻底静音就在模块页关掉开关。
+
+拦截名单是**精确类名**，不做正则通配，避免误伤正常页面：
+
+```
+com.eusoft.dict.activity.pref.RegActivity          # 开通会员 / 注册激活页
+com.eusoft.dict.activity.pref.PurchaseWebActivity  # VIP 购买 webview
+```
+
+实测（Android 17）：`am start -n com.eusoft.frhelper/com.eusoft.dict.activity.pref.RegActivity`
+（绕过应用自身 Instrumentation 的外部拉起）后 3 秒内页面被 `BLOCK(resume)` 收掉，
+前台仍是 `MainTabActivity`。
+
+### 2.3 本地权益解锁
 
 | Hook | 作用 |
 |---|---|
@@ -69,7 +103,7 @@
 > `ʻˋ` 是 dex2c（娜迦 VMP）的类，`<clinit>` 里直接读上面两个 SP 键算出 `for` / `new`。
 > 所以**在读取层伪造**比事后改静态字段可靠得多 —— 后者会触发早期 `<clinit>`，把类打成 `NoClassDefFoundError`。
 
-### 2.3 环境检测压制
+### 2.4 环境检测压制
 
 法语助手 26.11.0 把 RootBeer 改了名（`o0O0Ooo0.ʽʼ`，25 个检测方法：su/magisk 包名、`which su`、
 busybox、`/proc/mounts` RW、`ro.debuggable`、Xposed 管理器包名、`libtoolChecker.so` 原生检测），
@@ -83,7 +117,7 @@ busybox、`/proc/mounts` RW、`ro.debuggable`、Xposed 管理器包名、`libtoo
 ## 三、安装
 
 1. 设备已 Root 并安装 **LSPosed 2.x**（本模块用 LibXposed API 102，`minApiVersion=102`）；
-2. 安装 `NagFree-1.1.apk`；
+2. 安装 `NagFree-1.2.apk`；
 3. LSPosed 管理器 → **模块** → 勾选「法语助手去弹窗」（作用域已在 APK 内静态声明，无需手动勾）；
 4. 强行停止法语助手后重新打开；
 5. 打开模块 App 可分别关闭「拦截推广弹窗」与「解锁 VIP 功能」两个开关（改动后需重启法语助手）。
@@ -105,6 +139,10 @@ adb shell su -c 'ls -t /data/adb/lspd/log/modules_*.log | head -1'
 | `v1.1 attached, pkg=com.eusoft.frhelper, api=102` | 模块已注入 |
 | `dialog hooks installed` | 弹窗总闸已挂 |
 | `extension hooks done (vip=true, nag=true)` | 扩展 Hook 全部安装成功 |
+| `startActivity guard hooked x3` | `execStartActivity` 三个重载全部挂上（API 34 上应为 3）|
+| `BLOCK(start) <类名> \| caller=...` | 推广页启动被吞掉；`caller` 是发起跳转的应用内方法，便于下次适配 |
+| `ALLOW(user) <类名>` | 用户自己点的，放行 |
+| `BLOCK(resume) <类名>` | 兜底生效：推广页已经起来，被立刻 finish |
 | `BLOCK(show) <类名> \| <文案>` / `BLOCK(late) ...` | 该弹窗已被拦截 |
 | `pass <类名> \| <文案>` | 该弹窗被放行（带完整文案，便于补规则） |
 
@@ -118,7 +156,7 @@ adb shell su -c 'ls -t /data/adb/lspd/log/modules_*.log | head -1'
 外加 libxposed `api-102.0.0.aar` 里解出的 `classes.jar`。无 Gradle。
 
 ```bash
-VERSION_CODE=2 VERSION_NAME=1.1 bash build.sh
+VERSION_CODE=3 VERSION_NAME=1.2 bash build.sh
 ```
 
 可用环境变量覆盖：`SDK` / `BUILD_TOOLS` / `ANDROID_JAR` / `LIBXPOSED_JAR` / `AAPT2` / `KS`。
@@ -143,6 +181,7 @@ FrhelperNagFree/
 │   │   └── scope.list                静态作用域：com.eusoft.frhelper
 │   └── src/io/github/freesol916/frhelper/nagfree/
 │       ├── NagFreeModule.java        LibXposed API 102 入口 + 弹窗总闸
+│       ├── ActivityGuard.java        Activity 级推广页拦截（execStartActivity / resume 兜底）
 │       ├── NagFilter.java            判定规则（类名 / 强文案 / 弱文案+CTA）
 │       ├── ExtensionHooks.java       广告数据源、权益位、激活模块、检测压制
 │       ├── Config.java               目标进程侧开关缓存（ContentResolver.call）
@@ -156,7 +195,7 @@ FrhelperNagFree/
 ## 七、兼容性
 
 - 目标应用：`com.eusoft.frhelper` **26.11.0（versionCode 34759）**，Android 17 / arm64-v8a 实测注入与 Hook 正常；
-- 26.9.0 已在 1.0 版本验证过，1.1 的混淆类名只对 26.11.0 有效——**应用升级后类名可能漂移**，
+- 26.9.0 已在 1.0 版本验证过，1.1/1.2 的混淆类名只对 26.11.0 有效——**应用升级后类名可能漂移**，
   漂移时对应 Hook 会记一条日志并跳过，不会影响其他 Hook；
 - 与其它同作用域模块（例如同时装了其它 VIP 模块）可以共存，但两者会各自 hook 同一批方法，行为以先加载者为准。
 
