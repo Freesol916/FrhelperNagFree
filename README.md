@@ -8,7 +8,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-16a34a?style=flat-square">
 </p>
 
-法语助手（Frhelper）的去弹窗模块。除了改界面，还处理了它的跳转商店行与支付检测：每次冷启动的开屏推广会显示，而它内部会把本地权益判为未购买。
+法语助手（Frhelper）的去弹窗模块。除了改界面，还处理了它的权益判定：每次冷启动会推一次开屏推广，而它内部会把本地权益判成未购买。
 
 ## 干了什么
 
