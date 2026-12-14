@@ -1,11 +1,16 @@
 # NagFree
 
-<p>
-  <img alt="android" src="https://img.shields.io/badge/Android-8.0+-374151?style=flat-square">
-  <img alt="libxposed" src="https://img.shields.io/badge/LibXposed-API_102-7c3aed?style=flat-square">
-  <img alt="version" src="https://img.shields.io/badge/version-1.3-2563eb?style=flat-square">
-  <img alt="scope" src="https://img.shields.io/badge/scope-com.eusoft.frhelper_26.11.0-1f2937?style=flat-square">
-  <img alt="license" src="https://img.shields.io/badge/license-MIT-16a34a?style=flat-square">
+<p align="center">
+  <a href="https://github.com/Freesol916/FrhelperNagFree/releases/latest">
+    <img alt="Release" src="https://img.shields.io/github/v/release/Freesol916/FrhelperNagFree?style=for-the-badge&labelColor=0d1117&color=00e5ff&logo=github&logoColor=white">
+  </a>
+  <a href="https://github.com/Freesol916/FrhelperNagFree/releases">
+    <img alt="Downloads" src="https://img.shields.io/github/downloads/Freesol916/FrhelperNagFree/total?style=for-the-badge&labelColor=0d1117&color=39ff88&logo=android&logoColor=white">
+  </a>
+  <a href="https://github.com/Xposed-Modules-Repo/io.github.freesol916.frhelper.nagfree">
+    <img alt="LSPosed" src="https://img.shields.io/badge/LSPosed-API%20102-a855f7?style=for-the-badge&labelColor=0d1117">
+  </a>
+  <img alt="Target" src="https://img.shields.io/badge/%E6%B3%95%E8%AF%AD%E5%8A%A9%E6%89%8B-26.11.0-a78bfa?style=for-the-badge&labelColor=0d1117">
 </p>
 
 法语助手（`com.eusoft.frhelper`）的 LSPosed 模块：拦推广弹窗、拦整页推广、拦账号提示 Toast，
