@@ -1,39 +1,39 @@
-## v1.2 · 拦截「开通会员」整页推广
+## v1.3 · 拦截「账号在其他设备登录」的系统 Toast
 
 ### 修的是什么
 
-1.1 只挂了 `Dialog#show` 一条总闸，管得住推广弹窗，管不住 26.11.0 里新出现的**整页推广**——
-「开通会员」页面（快速开通会员 / 会员权益网格）根本不是 Dialog，而是独立 Activity
-`com.eusoft.dict.activity.pref.RegActivity`（生命周期方法全部 dex2c 成 native）。
+还有一类提示既不是 Dialog 也不是 Activity，而是**系统 Toast**（窗口类型 `u0 Toast`）：
+
+> 您的学习账号已经在其他设备上登录，当前设备将被取消激活。
+
+文案由服务端下发（APK 全部 smali + 资源里 0 命中），`Dialog#show` 与
+`execStartActivity` 两层钩子都碰不到它。
 
 ### 新增
 
-- `ActivityGuard`：hook `Instrumentation#execStartActivity` 的全部 3 个重载，
-  Activity / Fragment / Context 三条起跳路径全覆盖，命中推广页直接吞掉启动（窗口不创建，无闪烁）。
-- `View#performClick` 打时间戳：**自己点「开通会员」仍然打得开**（日志 `ALLOW(user)`），
-  只有程序自动弹的（日志 `BLOCK(start) <类名> | caller=...`）才拦。
-- `Instrumentation#callActivityOnResume` 兜底：从 PendingIntent / 外部拉起的推广页 resume 后立刻 `finish()`。
-- 拦截日志带上发起跳转的应用内方法名，应用升级后类名漂移时可以一次定位。
+- `ToastGuard`：hook `android.widget.Toast#show()`，从私有字段 `mText` 取文案
+  （自定义 view 的 Toast 退化为遍历 view 树），命中片段即不调用原方法——
+  Toast 窗口不会创建，而不是「弹出来再关掉」。
+- 命中词：`其他设备上登录 / 已在其他设备 / 取消激活 / 将被取消 / 账号已在别处 / 账号异常`
+- 日志：`toast guard installed`、`BLOCK(toast) <文案>`
 
-### 拦截名单
+### 注意
+
+这一层只影响**显示**。账号仍在登录态（`tool_auth_AccessToken` 未被清除），
+本地权益判定照旧由本模块维持。要真正让这条提示消失，得从账号侧解决：
+把另一台设备上的同一个学习账号退出登录，或者本机退出登录
+（退出后云同步、生词本等依赖账号的功能会不可用）。
+
+### 实测
 
 ```
-com.eusoft.dict.activity.pref.RegActivity          # 开通会员 / 注册激活页
-com.eusoft.dict.activity.pref.PurchaseWebActivity  # VIP 购买 webview
+toast guard installed
+BLOCK(toast) 您的学习账号已经在其他设备上登录，当前设备将被取消激活。
 ```
 
-### 验证
-
-```
-startActivity guard hooked x3
-activity resume backstop installed
-BLOCK(resume) com.eusoft.dict.activity.pref.RegActivity
-```
-
-`adb shell am start -n com.eusoft.frhelper/com.eusoft.dict.activity.pref.RegActivity`
-后 3 秒内页面被收掉，前台仍是 `MainTabActivity`。
+v1.3 装好后重启法语助手，该提示不再出现，应用无崩溃，`AccessToken` 保持不变。
 
 ### 适配
 
-法语助手 26.11.0（versionCode 34759），Android 16/17 实测。
-覆盖安装即可，签名与 1.0 / 1.1 相同（`CN=NagFree, O=Freesol916`）。
+法语助手 26.11.0（versionCode 34759），Android 17 实测。
+覆盖安装即可，签名与 1.0–1.2 相同（`CN=NagFree, O=Freesol916`）。

@@ -22,7 +22,7 @@ public class NagFreeModule extends XposedModule {
 
     public static final String TAG = "NagFree";
     public static final String TARGET = "com.eusoft.frhelper";
-    public static final String VERSION = "1.2";
+    public static final String VERSION = "1.3";
 
     /** 弹窗文案在 show() 之后才填充时的兜底延迟。 */
     private static final long RECHECK_DELAY_MS = 80L;
@@ -44,6 +44,7 @@ public class NagFreeModule extends XposedModule {
             Config.reload(true);
             installDialogHooks(cl);
             ActivityGuard.install(this, cl);
+            ToastGuard.install(this, cl);
             ExtensionHooks.install(this, cl);
         } catch (Throwable t) {
             log(6, TAG, "install failed", t);
@@ -183,7 +184,7 @@ public class NagFreeModule extends XposedModule {
         return sb.toString();
     }
 
-    private static void walk(View v, StringBuilder sb, int[] budget) {
+    static void walk(View v, StringBuilder sb, int[] budget) {
         if (v == null || budget[0] <= 0) {
             return;
         }
